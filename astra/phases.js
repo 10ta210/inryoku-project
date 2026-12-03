@@ -192,8 +192,9 @@ export const P0 = {
 // P1 「地平線を走る」(約 36 秒)
 // バー = 画面下 1/3 の 1px の銀の水平線。ピクトの位置が進捗。100% の先にドア枠。
 // ═══════════════════════════════════════════════════════════════
-const KF = { duoEnd: 8, collide: 11, born: 13, readEnd: 18, greyEnd: 20.5, leakEnd: 22.5, bang: 22.85, release: 24.05, ingest: 24.2, ingestEnd: 27.2, white: 29.5, eyeOpen: 31, cross: 32.8, end: 36.5 };
-function progressAt(t) {
+// sound.js が 101% の瞬間 (KF.bang) と進行を読むため export (旧: const KF / function progressAt)
+export const KF = { duoEnd: 8, collide: 11, born: 13, readEnd: 18, greyEnd: 20.5, leakEnd: 22.5, bang: 22.85, release: 24.05, ingest: 24.2, ingestEnd: 27.2, white: 29.5, eyeOpen: 31, cross: 32.8, end: 36.5 };
+export function progressAt(t) {
   if (t < KF.duoEnd) return lerp(1, 50, easeInOutCubic(t / KF.duoEnd) * 0.4 + (t / KF.duoEnd) * 0.6);
   if (t < KF.born) return lerp(50, 75, seg(t, KF.duoEnd, KF.born));
   if (t < KF.readEnd) return lerp(75, 100, 1 - Math.pow(1 - seg(t, KF.born, KF.readEnd), 1.6));

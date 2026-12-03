@@ -6,6 +6,7 @@ import { createPictogram, createTrail } from './pictogram.js';
 import { createBackdrop, createDust, createLogo, createIOI } from './cosmos.js';
 import { createAudio } from './audio.js';
 import { P0, P1, P2, P3 } from './phases.js';
+import { createSound } from './sound.js';
 
 const params = new URLSearchParams(location.search);
 const stage = createStage(document.getElementById('gl'));
@@ -25,6 +26,7 @@ const ctx = { THREE, stage, scene, camera, grade, bloom: stage.bloom, U, sphere,
 const director = new Director(ctx);
 ctx.director = director;
 ctx.go = (name) => director.go({ P0, P1, P2, P3 }[name]);
+ctx.sound = createSound(ctx); // Tingle Engine (粒 / frisson / P3 常時音)。最初の操作で起動
 
 // ── 起動フェーズの決定: 再訪は P3 直行 (localStorage)。?phase= で個別確認
 let start = params.get('phase');
