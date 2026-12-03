@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>inryokü — SILVER / SPECTRUM</title>
+  <meta name="description" content="グレーを磨くと銀になる。銀を傾けると虹が出る。— inryokü">
+  <meta name="theme-color" content="#05060A">
+  <link rel="icon" href="../inryoku_logo_icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@400&family=Unbounded:wght@200;300;500;800&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap">
+  <link rel="stylesheet" href="astra.css">
+  <script type="importmap">
+  { "imports": {
+      "three": "../vendor/three/build/three.module.js",
+      "three/addons/": "../vendor/three/examples/jsm/"
+  } }
+  </script>
+</head>
+<body>
+  <canvas id="gl" aria-hidden="true"></canvas>
+
+  <!-- 常設: スキップ / 音 -->
+  <div class="chrome-ui" id="sysbar">
+    <button class="sys-btn" id="btn-sound" aria-pressed="false" aria-label="音をオンにする">SOUND <span class="sys-state">OFF</span></button>
+    <button class="sys-btn" id="btn-skip" aria-label="演出をスキップしてショップへ">SKIP <span aria-hidden="true">→</span></button>
+  </div>
+
+  <!-- P0: 誘導灯 (唯一の CTA)。3D の上に透明なボタンを重ねる -->
+  <button id="exit-cta" class="exit-cta" role="button" aria-label="非常口に入る (体験を始める)" hidden>
+    <span class="exit-word" id="exit-word">EXIT</span>
+  </button>
+
+  <!-- P1: 進捗 (DOM の小さな数字) / 扉のラベル -->
+  <div id="p1-ui" class="p1-ui" hidden>
+    <div class="p1-count" aria-live="off"><span id="p1-num">1</span><span class="p1-pct">%</span></div>
+    <div class="p1-caption" id="p1-caption"></div>
+  </div>
+  <div id="door-label" class="door-label" hidden><span>EXIT</span></div>
+
+  <!-- P2: 二つの引力 -->
+  <div id="p2-ui" class="p2-ui" hidden>
+    <div class="p2-word p2-dense" id="p2-left">inRYOKU</div>
+    <div class="p2-word p2-light" id="p2-right">inryoku</div>
+  </div>
+
+  <!-- P3: 宇宙 + EC -->
+  <div id="p3-ui" class="p3-ui" hidden>
+    <header class="p3-head">
+      <button class="p3-logo" id="p3-logo" aria-label="はじめから体験する">
+        <span class="p3-logo-mark" aria-hidden="true"></span>
+        <span class="p3-logo-word">inryok<span class="umlaut">ü</span></span>
+      </button>
+      <nav class="p3-nav" aria-label="メインナビゲーション">
+        <a href="#shop" class="p3-nav-a">SHOP</a>
+        <a href="#about" class="p3-nav-a">ABOUT</a>
+        <button class="p3-cart-btn" id="cart-open" aria-label="カートを開く">CART <span class="cart-count" id="cart-count">0</span></button>
+      </nav>
+    </header>
+
+    <section class="p3-hero" aria-labelledby="hero-title">
+      <p class="hero-kicker">SILVER / SPECTRUM — 2026</p>
+      <h1 class="hero-title" id="hero-title"><span class="nw">グレーを磨くと、</span><span class="nw">銀になる。</span><br><span class="nw">銀を傾けると、</span><span class="nw">虹が出る。</span></h1>
+      <p class="hero-sub">Polish the grey into silver. Tilt the silver, and the spectrum appears.</p>
+      <a class="hero-scroll" href="#shop">SCROLL <span aria-hidden="true">↓</span></a>
+    </section>
+
+    <section class="p3-shop" id="shop" aria-labelledby="shop-title">
+      <div class="shop-head">
+        <h2 class="shop-title" id="shop-title">COLLECTION</h2>
+        <p class="shop-note">i が着る服。<span class="mono">11 ITEMS</span></p>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section class="p3-about" id="about" aria-labelledby="about-title">
+      <h2 class="about-title" id="about-title">ABOUT</h2>
+      <div class="about-body">
+        <p class="about-lead">RGB を混ぜると白になる。CMY を混ぜると黒になる。<br>その間にあるグレーが、わたしたちの現実。</p>
+        <p>グレーの中には、すべての色が眠っている。<br>磨けば銀になり、視点を傾ければ虹が現れる。<br>i は最初から、そこにいた。</p>
+        <p class="about-en">i — the self. o — the whole. ü — the other.</p>
+      </div>
+    </section>
+
+    <footer class="p3-foot">
+      <span>© inryokü</span>
+      <nav aria-label="規約">
+        <a href="../legal.html">特定商取引法</a>
+        <a href="../privacy.html">プライバシー</a>
+        <a href="../returns.html">返品</a>
+        <a href="../size-guide.html">サイズガイド</a>
+      </nav>
+    </footer>
+  </div>
+
+  <!-- 商品モーダル -->
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="m-name" hidden>
+    <div class="modal-scrim" data-close></div>
+    <div class="modal-panel">
+      <button class="modal-x" data-close aria-label="閉じる">×</button>
+      <div class="modal-media"><img id="m-img" alt=""></div>
+      <div class="modal-info">
+        <p class="mono m-kicker" id="m-color"></p>
+        <h3 class="m-name" id="m-name"></h3>
+        <p class="m-price mono" id="m-price"></p>
+        <p class="m-desc" id="m-desc"></p>
+        <p class="m-details mono" id="m-details"></p>
+        <div class="m-sizes" id="m-sizes" role="radiogroup" aria-label="サイズ"></div>
+        <button class="cta" id="m-add">ADD TO CART</button>
+        <p class="m-hint mono" id="m-hint"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- カート -->
+  <aside class="drawer" id="drawer" aria-label="カート" hidden>
+    <div class="drawer-scrim" data-dclose></div>
+    <div class="drawer-panel">
+      <div class="drawer-head"><h3 class="mono">CART</h3><button class="modal-x" data-dclose aria-label="カートを閉じる">×</button></div>
+      <ul class="drawer-list" id="drawer-list"></ul>
+      <div class="drawer-foot">
+        <div class="drawer-total mono"><span>TOTAL</span><span id="drawer-total">¥0</span></div>
+        <button class="cta" id="checkout" disabled aria-disabled="true">チェックアウト準備中</button>
+        <p class="m-hint mono">決済は準備中です。カートは保存されます。</p>
+      </div>
+    </div>
+  </aside>
+
+  <div class="toast mono" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
