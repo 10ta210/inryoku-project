@@ -23,7 +23,8 @@
 
 import { createTingle } from './inryoku-tingle.js';
 
-const GAIN = { P0: 0.6, P1: 0.6, P2: 0.45, P3: 0.4 }; // 控えめ (P3 は既存 BGM と重なる)
+// const GAIN = { P0: 0.6, P1: 0.6, P2: 0.45, P3: 0.4 }; // 旧: 控えめすぎてスマホのスピーカーで聞こえなかった
+const GAIN = { P0: 0.9, P1: 0.9, P2: 0.8, P3: 1.0 };
 const P1_FRISSON_AT = 87; // この % から frisson の溜めに引き継ぐ (残り約 6 秒)
 const P1_MIN_BUILD = 5; // frisson の倍音ランプが頂点までに終わる最短の溜め (秒)
 
@@ -125,7 +126,12 @@ function p2Leave() {
 
 // ── P3: 常時モード (灰色の芯 + まばらな粒 + たまに撫でる/叩く) ──
 function p3Enter() {
-    eng.ambient({ at: now() });
+    const t = now();
+    eng.ambient({ at: t, level: 0.03 });
+    // 入った合図: 左耳 → 右耳で「コッ」、そのまま後ろを撫でる (鳴っていると分かるように)
+    eng.tap({ at: t + 0.05, az: -95, color: 'C' });
+    eng.tap({ at: t + 0.35, az: 95, color: 'M' });
+    eng.brush({ at: t + 0.8, dur: 2, from: -95, to: -265, amp: 0.9 });
     p3On = true;
 }
 function p3Leave() {
@@ -163,6 +169,12 @@ function unlock() {
     if (!ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
+        // iPhone: マナーモード (消音スイッチ) でも Web Audio を鳴らす (Safari 17+)
+        try {
+            if (navigator.audioSession) navigator.audioSession.type = 'playback';
+        } catch (e) {
+            /* 未対応ブラウザ */
+        }
         try {
             ctx = new AC();
             build();
