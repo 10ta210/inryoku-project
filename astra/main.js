@@ -81,6 +81,7 @@ function frame() {
   if (frozen !== null) { dt = 1 / 60; }
   U.uTime.value += dt;
   director.update(dt);
+  ctx.sound.tick(); // 音の時計合わせ: director.t が進んだ直後に読む (sound.js)
   composer.render();
   requestAnimationFrame(frame);
 }

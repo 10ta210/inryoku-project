@@ -37,7 +37,8 @@ export function initShop(c) {
     card.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'mouse') return;
       card.classList.remove('is-sweep'); void card.offsetWidth; card.classList.add('is-sweep');
-      c.audio.chime();
+      // c.audio.chime(); // 旧。hover の音は sound.js の「虹のヘアライン」(RGBCMY の 0.4s グリッサンド) が受け持つ
+      if (!c.sound) c.audio.chime();
     });
   });
 
@@ -100,7 +101,8 @@ export function initShop(c) {
     if (ex) ex.qty++; else cart.push({ id: current.id, size, qty: 1 });
     save(); renderCart(); closeModal();
     toast(`${current.name} (${size}) をカートに入れました`);
-    c.audio.bell(880, 0.06, 1.6);
+    // c.audio.bell(880, 0.06, 1.6); // 旧。カートに入れた音は sound.js の小さな銀の鐘
+    if (c.sound) c.sound.cue('cart'); else c.audio.bell(880, 0.06, 1.6);
   });
 
   // ── ドロワー ──

@@ -96,7 +96,9 @@ export const P0 = {
     // ── CTA (誘導灯の上に重ねる透明ボタン) ──
     const cta = $('exit-cta');
     cta.hidden = false; cta.classList.remove('is-gone'); $('exit-word').textContent = 'EXIT';
-    this.onGo = () => { if (this.leaving === undefined && this.t > 1.2) { this.leaving = 0; c.audio.bell(440, 0.2, 3.2); c.audio.humOff(); } };
+    // this.onGo = () => { if (this.leaving === undefined && this.t > 1.2) { this.leaving = 0; c.audio.bell(440, 0.2, 3.2); c.audio.humOff(); } }; // 旧
+    // 誘導灯を押した瞬間に、乾いた「カチッ」を 1 つ (sound.js / Tingle)
+    this.onGo = () => { if (this.leaving === undefined && this.t > 1.2) { this.leaving = 0; c.audio.bell(440, 0.2, 3.2); c.audio.humOff(); if (c.sound) c.sound.cue('exit'); } };
     cta.onclick = this.onGo;
     this.onKey = (e) => { if ((e.key === 'Enter' || e.key === ' ') && document.activeElement !== $('btn-sound') && document.activeElement !== $('btn-skip')) { e.preventDefault(); this.onGo(); } };
     addEventListener('keydown', this.onKey);
@@ -278,6 +280,7 @@ export const P1 = {
     $('p1-caption').textContent = '';
     this.flags = {};
     c.audio.droneLevel(0);
+    if (c.audio.hush) c.audio.hush(false);
   },
   update(dt, t, c) {
     const { U, su, bu, grade } = c; const P = c.pict; const F = this.flags;
@@ -352,14 +355,17 @@ export const P1 = {
     // 世界の照明: 球が生まれると少し明るく、開花で満ちる
     U.uKey.value = (lerp(0.32, 0.6, smooth(KF.collide, KF.born, t)) + 0.4 * smooth(KF.leakEnd, KF.bang, t) * (1 - smooth(KF.release, KF.ingestEnd, t) * 0.5))
       * (1 - 0.15 * smooth(KF.cross, KF.cross + 1.5, t));   // 十字の主役はストリップと地平線。キーの矩形は退く
-    if (t > KF.leakEnd && !F.bang) { F.bang = 1; c.audio.droneLevel(6); c.audio.bassHit(); }
+    // if (t > KF.leakEnd && !F.bang) { F.bang = 1; c.audio.droneLevel(6); c.audio.bassHit(); } // 旧: 低い一打が leakEnd (開花の 0.35s 前) に鳴っていた
+    // 「間」は爆ぜる前: [leakEnd, bang) の 0.35s はドローンも無音。低い一打は bang で breach と一緒に 1 つだけ
+    if (t > KF.leakEnd && !F.gap) { F.gap = 1; c.audio.hush(true); }
 
     // ── 101% ──
     const num = Math.floor(prog);
     if (num !== this.lastNum) { $('p1-num').textContent = String(num); this.lastNum = num; }
     this.line.material.uniforms.uRainbow.value = smooth(KF.bang, KF.bang + 0.6, t);
     if (t > KF.bang && !F.breach) {
-      F.breach = 1; c.audio.breach();
+      // F.breach = 1; c.audio.breach(); // 旧
+      F.breach = 1; c.audio.hush(false); c.audio.droneLevel(6); c.audio.breach(); // breach が bassHit を含む = 低い一打はここだけ
       $('p1-ui').classList.add('is-breach');
     }
     // i o i: o が先に現れ、o の中から i が立ち上がる
@@ -427,7 +433,9 @@ export const P1 = {
     // 開いた瞳は十字に溶ける (瞳の輪郭を残さない)
     su.uEye.value = smooth(KF.white, KF.white + 1.2, t) * (1 - smooth(KF.cross + 0.2, KF.cross + 1.6, t));
     su.uEyeOpen.value = easeInOutCubic(seg(t, KF.eyeOpen, KF.cross));
-    if (t > KF.eyeOpen + 0.9 && !F.open) { F.open = 1; grade.uniforms.uFlash.value = 0.35; c.audio.bell(1318.5, 0.1, 3.5); c.audio.bell(1975.5, 0.07, 3.5); }
+    // if (t > KF.eyeOpen + 0.9 && !F.open) { F.open = 1; grade.uniforms.uFlash.value = 0.35; c.audio.bell(1318.5, 0.1, 3.5); c.audio.bell(1975.5, 0.07, 3.5); } // 旧
+    // 開眼の鐘は sound.js の Newton リング (中心 → 外へ同心円) が受け持つ。二重に鳴らさない
+    if (t > KF.eyeOpen + 0.9 && !F.open) { F.open = 1; grade.uniforms.uFlash.value = 0.35; }
     // 十字は「描く」のではなく、ずっと映っていた地平線 (横・黒) と縦の白に気づく
     const cross = easeInOutCubic(seg(t, KF.cross, KF.cross + 2.4));
     su.uCross.value = cross;
@@ -446,6 +454,7 @@ export const P1 = {
     $('p1-ui').hidden = true; $('door-label').hidden = true; $('p1-ui').classList.remove('is-breach');
     $('p1-ui').style.transform = ''; $('p1-ui').style.filter = '';
     c.grade.uniforms.uWarp.value = 0; c.du.uPull.value = 0;
+    if (c.audio.hush) c.audio.hush(false); // 「間」の途中で抜けても音を戻す
     // 吸い込まれたものを戻す (P2 で i として再登場)
     [c.pict.root, c.ioi, c.trail.mesh].forEach((o) => { o.visible = true; o.rotation.set(0, 0, 0); });
     c.ioi.visible = false; c.trail.mesh.visible = false;

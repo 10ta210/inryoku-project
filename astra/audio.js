@@ -2,12 +2,15 @@
 // 既定は OFF (ユーザー操作で ON)。DESIGN_P1 の倍音設計を維持: 110Hz root → 倍音を段階追加 → 101% で root 消失 + 5th
 export function createAudio() {
   let ac = null, master = null, wet = null, on = false;
+  let duck = null; // 101% 直前の「間」用 (master の後ろ。通常 1)
   const drone = { oscs: [], gains: [] };
 
   function init() {
     if (ac) return;
     ac = new (window.AudioContext || window.webkitAudioContext)();
-    master = ac.createGain(); master.gain.value = 0.0; master.connect(ac.destination);
+    // master = ac.createGain(); master.gain.value = 0.0; master.connect(ac.destination); // 旧: 直結
+    master = ac.createGain(); master.gain.value = 0.0;
+    duck = ac.createGain(); duck.gain.value = 1; master.connect(duck); duck.connect(ac.destination);
     // リバーブ: ノイズを指数減衰させた IR を手続き生成
     const conv = ac.createConvolver();
     const len = Math.floor(ac.sampleRate * 3.5);
@@ -56,6 +59,13 @@ export function createAudio() {
     drone.gains[0].gain.setTargetAtTime(0, t, 0.08);
     drone.gains[6].gain.setTargetAtTime(0.07, t, 0.2);
     bassHit();
+  }
+  // 「間」: ドローンも残響も一瞬で無音にする / 戻す (101% 直前の [leakEnd, bang) で使う。約 30ms で -60dB)
+  function hush(on2) {
+    if (!ac) return;
+    const t = ac.currentTime;
+    duck.gain.cancelScheduledValues(t);
+    duck.gain.setTargetAtTime(on2 ? 0 : 1, t, on2 ? 0.005 : 0.003);
   }
   function droneOff(sec = 2) {
     if (!ac) return;
@@ -125,5 +135,5 @@ export function createAudio() {
   }
   function duoOff() { if (!duo) return; Object.values(duo).forEach((v) => { v.g.gain.setTargetAtTime(0, ac.currentTime, 0.4); setTimeout(() => v.o.stop(), 2000); }); duo = null; }
 
-  return { toggle, get on() { return on; }, droneLevel, breach, droneOff, dopplerRise, bassHit, bell, chord, chime, humOn, humOff, duoOn, duoMix, duoOff };
+  return { toggle, get on() { return on; }, droneLevel, breach, hush, droneOff, dopplerRise, bassHit, bell, chord, chime, humOn, humOff, duoOn, duoMix, duoOff };
 }
