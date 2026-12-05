@@ -28,6 +28,7 @@
 //   stream()  … 音色つき ('paper'|'glass'|'matte'|'dark'|'silver'|'color') ・定位つき (az) の粒の流れ
 //   cloudFn() … 粒子雲の半径 / 回転 / 残響を関数(t) で持つ (映像の進行に同期させる)
 //   tone() / gliss() / bell() / whisper() / click() / shimmer() … 持続音と小さな単発音
+//   pad() … 輪の床 (P3)。RGBCMY の静かな和音が鳴り続け、set() で位置・明るさ・色を動かす
 //   quiet() / hush() / release() … 「間」(完全な無音の窓) / fadeAll() … まとめて消す
 //   frisson({ body:false, bed:false, approach:false, shape, prepare }) … 開花だけを、包絡を指定して、先に準備して鳴らす
 //   createTingle(ctx, { ceiling }) … 出力の天井 / eng.latency … 出力段の遅れ / warm() … 粒を置く処理の重さを測る
@@ -1416,6 +1417,64 @@ export function createTingle(ctx, opts = {}) {
         bell({ at: at + 0.14, freq: 4698.6, az: az + spread * 0.4, dist, amp: 0.2 * amp, decay: 0.7, wet });
     }
 
+    // 輪の床 (astra P3 の o): RGBCMY 6 音の静かな和音。止まらずに鳴り続け、set() で動かす。
+    //   スマホのスピーカーで聞こえるよう、力は 1〜5kHz (各色の ×4 / ×8 倍音) に置く。低い音は ×2 (523Hz〜) を薄く足すだけ。
+    //   set(t, { az, spread, el, bright (0..1), color (0..6 = R G B C M Y の並びを連続で), level (0..1) })
+    //     color の近くの 3 音ほどが前に出る (残りはごく薄く残る = グレーの中に虹が眠っている)。
+    //     各音は別々のゆっくりした周期 (9〜19s) で満ち引きする = 一定の拍で脈打たない。
+    //   呼ばなければ従来の音は変わらない。fadeAll / stop() で消える。
+    function pad({ at, dist = 0.5, wet = 0.25, amp = 1 }) {
+        const order = ['R', 'G', 'B', 'C', 'M', 'Y'];
+        const tEnd = at + 36000;
+        const vs = [makeVoice(0), makeVoice(0)];
+        const hs = vs.map((v) => hold(v, tEnd));
+        vs[0].place(preroll(at), -28, 0, dist, false, wet);
+        vs[1].place(preroll(at), 28, 0, dist, false, wet);
+        const A = 0.021 * amp * (SPK ? 1 : 1.4);
+        const cols = order.map((k, i) => {
+            const h = hs[i % 2];
+            const cg = ctx.createGain();
+            cg.gain.value = 0;
+            cg.connect(h.out);
+            const hi = ctx.createGain();
+            hi.gain.value = 0.3;
+            hi.connect(cg);
+            const f0 = RGBCMY[k];
+            // [倍率, 量, ずらし Hz (ごく遅いうなり), 行き先]
+            for (const [mul, a, beat, dst] of [[2, 0.3, 0, cg], [4, 0.6, 0, cg], [4, 0.4, 0.11 + 0.047 * i, cg], [8, 1, 0, hi], [8, 0.6, 0.17 + 0.061 * i, hi]]) {
+                const o = ctx.createOscillator();
+                o.frequency.value = f0 * mul + beat;
+                const g = ctx.createGain();
+                g.gain.value = a;
+                o.connect(g);
+                g.connect(dst);
+                o.start(at);
+                o.stop(tEnd);
+                h.srcs.push(o);
+            }
+            return { cg, hi, rate: 0.33 + 0.071 * i, ph: i * 1.7 };
+        });
+        return {
+            set(t, { az = 0, spread = 28, el = 0, bright = 0.5, color = 1, level = 1 } = {}) {
+                if (hs[0].killed) return;
+                vs[0].place(t, az - spread, el, dist, true, wet);
+                vs[1].place(t, az + spread, el, dist, true, wet);
+                const c = ((color % 6) + 6) % 6;
+                cols.forEach((col, i) => {
+                    let d = Math.abs(i - c);
+                    if (d > 3) d = 6 - d;
+                    const w = 0.07 + Math.exp((-d * d) / 2);
+                    const lfo = 0.72 + 0.28 * Math.sin(t * col.rate + col.ph);
+                    col.cg.gain.setTargetAtTime(A * clamp(level, 0, 1) * w * lfo, t, 0.12);
+                    col.hi.gain.setTargetAtTime(0.1 + 0.5 * clamp(bright, 0, 1), t, 0.12);
+                });
+            },
+            stop({ at: t, fade = 0.6 }) {
+                for (const h of hs) kill(h, t, fade);
+            },
+        };
+    }
+
     // 開花の準備: RGBCMY 6 色 (色相環の位置) のボイスと発振器を先に作り、無音で回しておく。
     // fire(tBloom, shape, { grains }) が包絡と色の粒を予約する。鳴り始める前なら何度呼び直してもよい (時刻の微修正)。
     // grains: false = 色の粒はまだ置かない (粒は数が多く、置くだけでメインスレッドを使う。時刻が決まった最後の 1 回で置く)。
@@ -1673,6 +1732,7 @@ export function createTingle(ctx, opts = {}) {
         whisper,
         click,
         shimmer,
+        pad,
         quiet,
         hush,
         release,

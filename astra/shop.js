@@ -84,8 +84,14 @@ export function initShop(c) {
     $('m-add').disabled = true;
     $('modal').hidden = false;
     requestAnimationFrame(() => { $('modal').classList.add('is-open'); $('m-sizes').querySelector('button').focus(); });
+    if (c.sound) c.sound.cue('modal'); // 銀の輪の音 (sound.js)
   }
-  function closeModal() { $('modal').classList.remove('is-open'); setTimeout(() => ($('modal').hidden = true), 260); if (lastFocus) lastFocus.focus(); }
+  // function closeModal() { $('modal').classList.remove('is-open'); setTimeout(() => ($('modal').hidden = true), 260); if (lastFocus) lastFocus.focus(); } // 旧 (音なし)
+  // quiet = true: 閉じる音を鳴らさない (カートに入れた時は鐘が鳴るので重ねない)
+  function closeModal(quiet) {
+    $('modal').classList.remove('is-open'); setTimeout(() => ($('modal').hidden = true), 260); if (lastFocus) lastFocus.focus();
+    if (quiet !== true && c.sound) c.sound.cue('modalClose');
+  }
   grid.addEventListener('click', (e) => { const b = e.target.closest('.card-hit'); if (b) openModal(b.dataset.id); });
   $('modal').addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeModal(); });
   $('m-sizes').addEventListener('click', (e) => {
@@ -93,21 +99,24 @@ export function initShop(c) {
     size = b.dataset.size;
     $('m-sizes').querySelectorAll('.size').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
     $('m-add').disabled = false; $('m-hint').textContent = 'SIZE ' + size;
-    c.audio.chime();
+    // c.audio.chime(); // 旧。サイズの音は sound.js の「色のついた 1 打」(サイズごとに RGBCMY の違う色)
+    if (c.sound) c.sound.cue('size', size); else c.audio.chime();
   });
   $('m-add').addEventListener('click', () => {
     if (!size) return;
     const ex = cart.find((it) => it.id === current.id && it.size === size);
     if (ex) ex.qty++; else cart.push({ id: current.id, size, qty: 1 });
-    save(); renderCart(); closeModal();
+    // save(); renderCart(); closeModal(); // 旧
+    save(); renderCart(); closeModal(true);
     toast(`${current.name} (${size}) をカートに入れました`);
     // c.audio.bell(880, 0.06, 1.6); // 旧。カートに入れた音は sound.js の小さな銀の鐘
     if (c.sound) c.sound.cue('cart'); else c.audio.bell(880, 0.06, 1.6);
   });
 
   // ── ドロワー ──
-  function openDrawer() { $('drawer').hidden = false; requestAnimationFrame(() => $('drawer').classList.add('is-open')); lastFocus = document.activeElement; $('drawer').querySelector('[data-dclose]').focus(); }
-  function closeDrawer() { $('drawer').classList.remove('is-open'); setTimeout(() => ($('drawer').hidden = true), 300); if (lastFocus) lastFocus.focus(); }
+  // 開閉の音 = 短いひと撫で (sound.js)
+  function openDrawer() { $('drawer').hidden = false; requestAnimationFrame(() => $('drawer').classList.add('is-open')); lastFocus = document.activeElement; $('drawer').querySelector('[data-dclose]').focus(); if (c.sound) c.sound.cue('drawer'); }
+  function closeDrawer() { $('drawer').classList.remove('is-open'); setTimeout(() => ($('drawer').hidden = true), 300); if (lastFocus) lastFocus.focus(); if (c.sound) c.sound.cue('drawerClose'); }
   $('cart-open').addEventListener('click', openDrawer);
   $('drawer').addEventListener('click', (e) => { if (e.target.closest('[data-dclose]')) closeDrawer(); });
   addEventListener('keydown', (e) => {

@@ -19,8 +19,16 @@
 //       31     開眼 ………… Newton リング: 小さなガラスの鐘が中心 → 外へ同心円に灯る
 //       32.8   十字 ………… 低い純音 (地平線 = 横) と高い澄んだ音 (縦の白) が出会い、高い方は上へ抜けて聞こえなくなる
 //   P2  左 inRYOKU = 暗く密で締まった粒 / 右 inryoku = 細く広い銀の霞 / 中央 (ピクト) は静か
-//   P3  銀の星屑 (静かな常時音) + 入った合図 (左タップ → 右タップ → 銀のきらめき)
-//       商品カード hover = 虹のヘアライン (RGBCMY を 0.4s で左 → 右へ) / カートに入れる = 小さな銀の鐘
+//   P3  (旧) 銀の星屑 (静かな常時音) + 入った合図 (左タップ → 右タップ → 銀のきらめき)
+//       ↓ 2026-12: P3 を音の本拠地に。スマホのスピーカーではっきり聞こえる高さ (1.5〜6kHz) に置く
+//   P3  色が灯る ………… 散った銀の粒が i のいる所へ集まり (1.5s)、RGBCMY の和音がやわらかく灯る → 輪の床へ落ち着く
+//                        (スマホは最初のタップで音が出せるようになるので、その瞬間に鳴らす)
+//       輪の床 (o) ……… RGBCMY の静かな和音が鳴り続ける。傾き / ポインタ = 輪の回転 → 左右の位置と明るさ
+//                        スクロール (視点の転換) → 和音の色が RGB → CMY へ移り、ヒーローと一緒に遠のく (消えはしない)
+//       スクロール ……… 速さ = 銀の粒の密度。止まれば無音
+//       商品カード ……… タップ / hover = 虹のヘアライン (RGBCMY を 0.4s で左 → 右へ)
+//       モーダル ………… 開く = 銀の輪の音 / 閉じる = 短く下がる / サイズ = RGBCMY の色のついた 1 打 (サイズごとに違う色)
+//       カートに入れる … 銀の鐘 2 つ / カートの引き出し = 短いひと撫で
 //
 // 時計合わせ (遅い端末でもずれない):
 //   フレームレートを仮定しない。毎フレーム (director.update の直後に tick()) で
@@ -260,18 +268,110 @@ export function scoreP2(eng, m, t0, get = () => ({ lean: 0, leaving: 0 })) {
   return { cues: [] };
 }
 
-// P3: 銀の星屑 (遠く・まばら・残響多め) + 入った合図 (左耳 → 右耳 → 銀のきらめき)
-export function scoreP3(eng, t0) {
+// P3: 色が灯る (入った合図) → 輪の床 (o) + 銀の星屑 + スクロールの粒。
+// get(t) = { px, py: 輪の傾き (-1..1。ポインタ / 端末の傾き), sway: 輪のゆっくりした首振り (rad),
+//            sy: スクロール量 (画面の高さ = 1), vel: スクロールの速さ (画面の高さ / 秒), hx: i の左右位置 (-1..1) }
+// 返り値 { cues: [], update(t) }。update は 15Hz ほどで呼ぶ (ライブは tick、書き出しは先に全部呼ぶ)。
+export const P3_REST = { px: 0, py: 0, sway: 0, sy: 0, vel: 0, hx: 0 };
+const P3_ARRIVE = { gather: 1.5, bedIn: 1.2, bedFade: 2.6 }; // 粒が集まる時間 = 灯る時刻 / 床が入り始める時刻 / 床の立ち上がり
+// export function scoreP3(eng, t0) { // 旧 (絵の状態を読まない・常時音は星屑だけ)
+export function scoreP3(eng, t0, get = () => P3_REST, { arrive = true } = {}) {
+  const HP = eng.output === 'headphones';
+  const heroAz = (s) => clamp(s.hx * 34, -60, 60);
+  const recede = (s) => 1 - 0.35 * smooth(0.3, 0.9, s.sy); // ヒーローが薄れる (phases.js の fade と同じ区間)。0 にはしない
   eng.cloudFn({ radius: () => 1.1, spin: () => 0.03, wet: () => 0.42 });
+  // 銀の星屑 (遠く・まばら・残響多め)
   eng.stream({
     at: t0, timbre: { a: 'silver', b: 'glass', mix: 0.12 }, even: 0.5,
     density: (t) => 3.2 + 1.6 * Math.sin(t * 0.07) + 1.0 * Math.sin(t * 0.23),
-    amp: (t) => (eng.output === 'headphones' ? 0.6 : 0.27) * clamp((t - t0) / 1.2, 0, 1), // ヘッドホンは持ち上げ
+    // amp: (t) => (eng.output === 'headphones' ? 0.6 : 0.27) * clamp((t - t0) / 1.2, 0, 1), // 旧 (スマホではほぼ聞こえなかった)
+    amp: (t) => (HP ? 0.6 : 0.3) * clamp((t - t0) / 1.2, 0, 1), // ヘッドホンは持ち上げ
   });
-  eng.tap({ at: t0 + 0.08, az: -95, color: 'C', amp: 0.8 });
-  eng.tap({ at: t0 + 0.38, az: 95, color: 'M', amp: 0.8 });
-  eng.shimmer({ at: t0 + 0.8, dur: 0.9, az: 0, spread: 85, amp: 1 });
-  return { cues: [] };
+  // 旧: 入った合図 (左耳 → 右耳 → 銀のきらめき)。「色が灯る」に置き換え
+  // eng.tap({ at: t0 + 0.08, az: -95, color: 'C', amp: 0.8 });
+  // eng.tap({ at: t0 + 0.38, az: 95, color: 'M', amp: 0.8 });
+  // eng.shimmer({ at: t0 + 0.8, dur: 0.9, az: 0, spread: 85, amp: 1 });
+
+  // ── 色が灯る: 散った銀の粒が i のいる所へ集まり、RGBCMY がやわらかく灯る (誕生ではなく「気づく」= 重い低音も長い溜めも無し) ──
+  const s0 = get(t0);
+  if (arrive) {
+    const G = P3_ARRIVE.gather, az0 = heroAz(s0);
+    eng.stream({
+      at: t0 + 0.05, dur: G + 0.15, timbre: { a: 'silver', b: 'glass', mix: 0.35 }, even: 0.4,
+      density: [[0, 14], [G * 0.6, 46], [G, 58], [G + 0.15, 6]],
+      amp: [[0, (HP ? 0.44 : 0.26)], [G, (HP ? 0.6 : 0.46)], [G + 0.15, 0.2]],
+      pitch: [[0, 0.82], [G, 1.15]],
+      az: az0, spread: [[0, 85], [G, 5]], voices: 3, dist: [[0, 1.3], [G, 0.4]], wet: [[0, 0.5], [G, 0.15]],
+    });
+    const tb = t0 + G;
+    WHEEL_UP.forEach((k, i) => {
+      const dur = 2.3 - i * 0.07, a = (HP ? 0.018 : 0.03) * (1 - 0.06 * i);
+      eng.tone({
+        at: tb + i * 0.07, dur, freq: RGBCMY[k] * 4,
+        amp: [[0.26, a], [0.8, a * 0.7], [dur, 0]],
+        az: az0 + (i - 2.5) * 14, el: 6, dist: 0.5, wet: 0.3, partials: [[1, 1], [2, 0.3], [0.5, 0.22]], shimmer: 2,
+      });
+    });
+    eng.bell({ at: tb + 0.42, freq: 2093, az: az0, el: 12, dist: 0.5, amp: HP ? 0.4 : 0.6, decay: 1.6, wet: 0.35 }); // 灯った 1 点 (C7 = R の 3 オクターブ上)
+  }
+
+  // ── 輪の床 (o) ──
+  const bed = eng.pad({ at: t0, amp: 1 });
+  const bedIn = arrive ? t0 + P3_ARRIVE.bedIn : t0;
+  const update = (t) => {
+    const s = get(t);
+    bed.set(t, {
+      az: clamp(heroAz(s) * recede(s) + (s.px * 0.45 + s.sway) * 80, -75, 75), // 輪の回転 (rad) をそのまま左右へ
+      el: -s.py * 20,
+      bright: clamp(0.45 - s.py * 0.4 + 0.25 * Math.min(1, s.vel / 2), 0, 1), // 上へ傾けると明るく
+      color: 1 + s.sy * 1.6 + 0.35 * Math.sin(t * 0.045), // 止まっている時は RGB (C E G) の辺り → スクロールで CMY へ
+      level: smooth(0, 1, (t - bedIn) / P3_ARRIVE.bedFade) * recede(s),
+    });
+  };
+  update(t0);
+
+  // ── スクロール: 速さ = 銀の粒の密度。止まれば 0。速いフリックでも密度と音量は頭打ち ──
+  const sv = (t) => Math.min(1, get(t).vel / 2.5);
+  const scroll = eng.stream({
+    at: t0, timbre: 'silver', even: 0.6,
+    density: (t) => { const v = sv(t); return v > 0.02 ? 44 * Math.pow(v, 0.8) : 0; },
+    amp: (t) => (HP ? 0.4 : 0.26) + (HP ? 0.2 : 0.12) * sv(t),
+    pitch: (t) => 0.92 + 0.26 * sv(t),
+    az: 0, spread: 55, voices: 3, dist: 0.6, wet: 0.22,
+  });
+  scroll.la = 0.1; // スクロールへの反応を速く (先読みを短く)
+  return { cues: [], update };
+}
+
+// P3 の単発の音 (ライブと書き出しで同じものを使う)。arg: size = 'S'|'M'|'L'|'XL'|'2XL'
+const SIZE_COLOR = { S: 'R', M: 'G', L: 'B', XL: 'C', '2XL': 'M' };
+export function p3Cue(eng, name, t, arg) {
+  const k = eng.output === 'headphones' ? 0.6 : 1; // ヘッドホンは下げる (持続音が 3 倍に持ち上がる。P1 より大きくしない)
+  if (name === 'modal') { // 銀の輪の音 (G6 + 完全五度上)
+    eng.bell({ at: t, freq: 1568, az: -8, el: 8, dist: 0.5, amp: 1.5 * k, decay: 1.3, wet: 0.35 });
+    eng.bell({ at: t + 0.05, freq: 2349.3, az: 12, el: 12, dist: 0.6, amp: 0.8 * k, decay: 1.1, wet: 0.4 });
+  } else if (name === 'modalClose') { // 同じ 2 音を短く下がる
+    eng.tone({ at: t, dur: 0.3, freq: [[0, 2349.3], [0.2, 1568]], amp: [[0.02, 0.11 * k], [0.14, 0.08 * k], [0.3, 0]], az: [[0, 12], [0.3, -8]], el: 6, dist: 0.5, wet: 0.25, partials: [[1, 1], [2, 0.25]], shimmer: 2 });
+  } else if (name === 'size') { // 色のついた 1 打。S M L XL 2XL = R G B C M (左 → 右)
+    const i = Math.max(0, Object.keys(SIZE_COLOR).indexOf(arg));
+    const color = SIZE_COLOR[arg] || 'R';
+    eng.tap({ at: t, az: -40 + 20 * i, el: 4, dist: 0.16, color, amp: 3 * k });
+    eng.bell({ at: t + 0.002, color, octave: 4, az: -40 + 20 * i, el: 6, dist: 0.4, amp: 3 * k, decay: 0.8, wet: 0.2 });
+  } else if (name === 'cart') { // 銀の鐘 2 つ
+    // eng.bell({ at: t, freq: 2637, az: 45, el: 10, dist: 0.5, amp: 0.7, decay: 0.9, wet: 0.3 }); // 旧 (スマホでは小さい)
+    // eng.bell({ at: t + 0.07, freq: 3951, az: 55, el: 14, dist: 0.6, amp: 0.4, decay: 0.8, wet: 0.35 }); // 旧
+    eng.bell({ at: t, freq: 2637, az: 45, el: 10, dist: 0.5, amp: 2.2 * k, decay: 0.9, wet: 0.3 });
+    eng.bell({ at: t + 0.07, freq: 3951, az: 55, el: 14, dist: 0.6, amp: 1.5 * k, decay: 0.8, wet: 0.35 });
+  } else if (name === 'drawer') { // 引き出しが右から入る
+    eng.brush({ at: t, dur: 0.42, from: 85, to: 15, el: 2, arc: 4, dist: 0.2, amp: 6 * k });
+  } else if (name === 'drawerClose') {
+    eng.brush({ at: t, dur: 0.34, from: 15, to: 85, el: 2, arc: 4, dist: 0.2, amp: 5 * k });
+  }
+}
+// 商品カード: 虹のヘアライン。カードの左端 → 右端へ、RGBCMY を 0.4s で通り抜ける
+export function p3Card(eng, t, from, to) {
+  // eng.gliss({ at: t, dur: 0.4, from, to, el: 6, dist: 0.3, amp: 0.06, wet: 0.16 }); // 旧 (スマホでは聞こえなかった)
+  eng.gliss({ at: t, dur: 0.4, from, to, el: 6, dist: 0.3, amp: eng.output === 'headphones' ? 0.06 : 0.085, wet: 0.16 });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -290,6 +390,28 @@ export function createSound(c) {
   let score = null; // { cues }
   let pending = false; // 譜面を組み直す必要がある
   let lastHover = 0;
+  let fresh = true; // P3 に入った (または P3 で初めて音が出せるようになった) = 「色が灯る」を鳴らす
+  let touch = false; // 直近の操作がタッチか
+  const cueLog = []; // 単発の音の時刻 (連打で重ねすぎない)
+  // P3 の絵の状態 (毎フレーム読む): 輪の傾き / スクロール量 / スクロールの速さ
+  const p3 = { ...P3_REST, y: 0, stamp: 0, upd: 0 };
+  const p3Get = () => (performance.now() - p3.stamp > 300 ? { ...p3, vel: 0 } : p3); // フレームが止まったらスクロールの粒は止める
+  function p3Sample() {
+    const ph = director.phase;
+    if (!ph || ph.name !== 'P3') return;
+    const nowMs = performance.now(), dt = (nowMs - p3.stamp) / 1000;
+    const y = ph.scrollY || 0;
+    if (dt > 0.25) { p3.vel = 0; p3.y = y; p3.stamp = nowMs; }
+    else if (dt > 0.004) {
+      const v = Math.abs(y - p3.y) / dt / Math.max(1, window.innerHeight);
+      p3.vel += (v - p3.vel) * (1 - Math.exp(-dt / (v > p3.vel ? 0.07 : 0.16))); // 立ち上がりは速く、止まる時はなだらかに
+      p3.y = y; p3.stamp = nowMs;
+    }
+    p3.sy = Math.min(y / Math.max(1, window.innerHeight), 3);
+    if (ph.ptrS) { p3.px = ph.ptrS.x; p3.py = ph.ptrS.y; }
+    p3.sway = Math.sin(director.t * 0.2) * 0.12; // phases.js の ring.rotation.y と同じ首振り
+    p3.hx = c.camera && c.camera.aspect < 0.9 ? 0 : 0.5; // 縦長は中央、横長は右寄り (phases.js の hx)
+  }
 
   // ── 時計: director.t ⇄ ctx.currentTime ──
   const clk = { a: 0, d: 0, rate: 1, fi: 1 / 60, fis: [], hist: [], ok: false, paused: false, cost: 0 };
@@ -326,7 +448,8 @@ export function createSound(c) {
     const t0 = now();
     if (phase === 'P1') score = scoreP1(eng, m, t0);
     else if (phase === 'P2') score = scoreP2(eng, m, t0, () => ({ lean: c.p2Lean || 0, leaving: director.phase && director.phase.leaving !== undefined ? director.phase.leaving / 1.8 : 0 }));
-    else if (phase === 'P3') score = scoreP3(eng, t0);
+    // else if (phase === 'P3') score = scoreP3(eng, t0); // 旧
+    else if (phase === 'P3') { p3Sample(); score = scoreP3(eng, t0, p3Get, { arrive: fresh }); fresh = false; }
     else score = { cues: [] };
   }
   function sample() {
@@ -402,6 +525,11 @@ export function createSound(c) {
     if (timed()) { if (!sample()) return; }
     tryBuild();
     if (score && timed()) runCues();
+    // P3: 絵の状態を読み、輪の床を 15Hz ほどで動かす
+    if (phase === 'P3') {
+      p3Sample();
+      if (score && score.update && ctx.currentTime - p3.upd > 0.06) { p3.upd = ctx.currentTime; score.update(ctx.currentTime + 0.08); }
+    }
   }
   // フレームが止まったまま ctx だけ進んでいないか (rAF が止まる環境の保険)
   function watchdog() {
@@ -451,36 +579,48 @@ export function createSound(c) {
     const card = e.target.closest('#grid .card');
     if (!card) return;
     if (e.type === 'pointerover') {
-      if (e.pointerType !== 'mouse') return; // タッチは pointerdown 側で鳴らす
+      // if (e.pointerType !== 'mouse') return; // タッチは pointerdown 側で鳴らす (旧)
+      if (e.pointerType !== 'mouse') return; // タッチは click 側で鳴らす (pointerdown だとスクロールの指を置くたびに鳴ってしまう)
       if (e.relatedTarget && card.contains(e.relatedTarget)) return; // カード内の移動は無視
-    }
+    } else if (e.type === 'click' && !touch) return; // マウスは hover で鳴らし済み
+    if (ctx.state !== 'running') return;
     if (ctx.currentTime - lastHover < 0.12) return; // 連続 hover で重ねすぎない
     lastHover = ctx.currentTime;
     const r = card.getBoundingClientRect();
     const az = (x) => clamp((x / window.innerWidth) * 2 - 1, -1, 1) * 80;
     let from = az(r.left), to = az(r.right);
     if (to - from < 60) { const mid = (from + to) / 2; from = mid - 30; to = mid + 30; }
-    eng.gliss({ at: ctx.currentTime + 0.01, dur: 0.4, from, to, el: 6, dist: 0.3, amp: 0.06, wet: 0.16 });
+    // eng.gliss({ at: ctx.currentTime + 0.01, dur: 0.4, from, to, el: 6, dist: 0.3, amp: 0.06, wet: 0.16 }); // 旧
+    p3Card(eng, ctx.currentTime + 0.01, from, to);
   }
 
   // phases.js / shop.js から呼ぶ単発の音
-  function cue(name) {
+  // function cue(name) { // 旧
+  function cue(name, arg) {
     if (!eng || userMute || ctx.state !== 'running') return;
-    const t = ctx.currentTime + 0.01;
-    if (name === 'exit') eng.click({ at: t, az: 25, dist: 0.3, amp: 1 }); // 誘導灯 (右上) のスイッチ
-    else if (name === 'cart') {
-      eng.bell({ at: t, freq: 2637, az: 45, el: 10, dist: 0.5, amp: 0.7, decay: 0.9, wet: 0.3 });
-      eng.bell({ at: t + 0.07, freq: 3951, az: 55, el: 14, dist: 0.6, amp: 0.4, decay: 0.8, wet: 0.35 });
-    }
+    // const t = ctx.currentTime + 0.01; // 旧
+    let t = ctx.currentTime + 0.01;
+    if (name === 'exit') { eng.click({ at: t, az: 25, dist: 0.3, amp: 1 }); return; } // 誘導灯 (右上) のスイッチ
+    // 旧: 'cart' はここで鐘 2 つを直接鳴らしていた (amp 0.7 / 0.4)。p3Cue に移して大きくした
+    if (phase !== 'P3') return;
+    // 連打で重ねすぎない: 同じ音は 0.09s 空ける / 全体で直近 1 秒に 8 個まで
+    while (cueLog.length && t - cueLog[0].t > 1) cueLog.shift();
+    if (cueLog.length >= 8 || cueLog.some((q) => q.name === name && t - q.t < 0.09)) return;
+    cueLog.push({ name, t });
+    if (name === 'modal' && t - lastHover < 0.1) t += 0.2; // タップ: 虹のヘアラインが通ってから輪の音
+    p3Cue(eng, name, t, arg);
   }
 
   if (!reduced) {
-    director.onChange((name) => { phase = name; onPhase(); });
+    // director.onChange((name) => { phase = name; onPhase(); }); // 旧
+    director.onChange((name) => { if (name !== phase) fresh = true; phase = name; onPhase(); });
     if (director.phase) phase = director.phase.name;
     for (const g of GESTURES) window.addEventListener(g, unlock, true);
     setInterval(watchdog, 100);
     document.addEventListener('pointerover', onCard, true);
-    document.addEventListener('pointerdown', onCard, true);
+    // document.addEventListener('pointerdown', onCard, true); // 旧: タッチは指を置いた瞬間に鳴らしていた
+    document.addEventListener('pointerdown', (e) => { touch = e.pointerType !== 'mouse'; }, true);
+    document.addEventListener('click', onCard, true); // タッチのタップ (スクロールの指では鳴らない)
     // SOUND ボタン: audio.js の ON/OFF に合わせて Tingle もミュート
     // (main.js 側のハンドラが aria-pressed を書き換えた後に読むため setTimeout)
     if (btn) btn.addEventListener('click', () => setTimeout(() => { userMute = btn.getAttribute('aria-pressed') !== 'true'; applyGain(); }, 0));
@@ -490,6 +630,8 @@ export function createSound(c) {
       if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {});
     });
     window.addEventListener('pagehide', () => leave(0.1));
+    // 戻るボタンで復帰 (bfcache): P3 の常時音を組み直す (「色が灯る」は鳴らし直さない)
+    window.addEventListener('pageshow', (e) => { if (e.persisted && eng && phase === 'P3' && !score) { pending = true; tryBuild(); } });
   }
 
   const api = {
@@ -511,6 +653,7 @@ export function createSound(c) {
     get output() { return output; },
     get phase() { return phase; },
     get sync() { return { ...sync, rate: clk.rate, fi: clk.fi }; },
+    get p3() { return { ...p3Get() }; }, // 検証用: P3 の絵の状態 (スクロールの速さなど)
   };
   window.__inryokuSound = api;
   return api;
